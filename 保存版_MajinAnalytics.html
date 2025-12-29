@@ -1,0 +1,1506 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Majin Analytics - 高度データ分析ダッシュボード</title>
+
+    <!-- 1. Technical Stack & Libraries (CDN) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2"></script>
+    <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/lucide@0.344.0/dist/umd/lucide.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+    <!-- Fonts & Global Styles -->
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap');
+
+        body {
+            font-family: 'Inter', 'Noto Sans JP', sans-serif;
+            background-color: #f8fafc;
+            color: #1e293b;
+            overflow-x: hidden;
+            /* Prevent horizontal scroll */
+        }
+
+        /* Container Constraint */
+        .app-container {
+            max-width: 1200px;
+            margin: 0 auto;
+            width: 100%;
+            padding: 1rem;
+        }
+
+        /* Chart Card Styling */
+        .chart-card {
+            background: white;
+            border-radius: 1rem;
+            border: 1px solid #e2e8f0;
+            padding: 1.25rem;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+            display: flex;
+            flex-direction: column;
+            width: 100%;
+            overflow: hidden;
+            transition: transform 0.2s;
+            break-inside: avoid;
+            /* Print optimization */
+        }
+
+        .chart-card:hover {
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+        }
+
+        .chart-container {
+            position: relative;
+            width: 100%;
+            transition: height 0.3s ease;
+        }
+
+        /* Layout Modes */
+        .cols-1 .chart-container {
+            height: 420px;
+        }
+
+        .cols-2 .chart-container {
+            height: 280px;
+        }
+
+        .dashboard-grid {
+            display: grid;
+            gap: 1.5rem;
+            width: 100%;
+        }
+
+        .cols-1 {
+            grid-template-columns: 1fr;
+        }
+
+        .cols-2 {
+            grid-template-columns: repeat(2, 1fr);
+        }
+
+        @media (max-width: 768px) {
+            .cols-2 {
+                grid-template-columns: 1fr;
+            }
+
+            .cols-2 .chart-container {
+                height: 350px;
+            }
+        }
+
+        /* Professional AI Insight Styling */
+        .prose-ai {
+            font-size: 0.95rem;
+            line-height: 1.7;
+            color: #334155;
+        }
+
+        .prose-ai h1 {
+            font-size: 1.5rem;
+            font-weight: 800;
+            margin: 1.5rem 0 1rem;
+            color: #1e3a8a;
+            border-left: 4px solid #2563eb;
+            padding-left: 0.75rem;
+        }
+
+        .prose-ai h2 {
+            font-size: 1.25rem;
+            font-weight: 700;
+            margin: 1.25rem 0 0.75rem;
+            color: #1e40af;
+            border-bottom: 2px solid #e2e8f0;
+            padding-bottom: 0.25rem;
+        }
+
+        .prose-ai h3 {
+            font-size: 1.1rem;
+            font-weight: 700;
+            margin: 1rem 0 0.5rem;
+            color: #2563eb;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .prose-ai h3::before {
+            content: "■";
+            font-size: 0.8em;
+            color: #60a5fa;
+        }
+
+        .prose-ai ul {
+            list-style-type: disc;
+            margin-left: 1.5rem;
+            margin-bottom: 1rem;
+        }
+
+        .prose-ai li {
+            margin-bottom: 0.25rem;
+        }
+
+        /* Strong tag styling - ensure bold is visible */
+        .prose-ai strong,
+        .prose-ai b {
+            color: #1e3a8a;
+            font-weight: 800;
+            background: linear-gradient(transparent 60%, #bfdbfe 60%);
+            padding-left: 2px;
+            padding-right: 2px;
+            border-radius: 2px;
+        }
+
+        .prose-ai table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 1rem 0;
+            font-size: 0.85rem;
+            border: 1px solid #e2e8f0;
+        }
+
+        .prose-ai th {
+            background: #f8fafc;
+            padding: 0.75rem;
+            border: 1px solid #cbd5e1;
+            text-align: left;
+            font-weight: 600;
+            color: #475569;
+        }
+
+        .prose-ai td {
+            padding: 0.75rem;
+            border: 1px solid #cbd5e1;
+            background: white;
+        }
+
+        .prose-ai tr:nth-child(even) td {
+            background: #f9fafb;
+        }
+
+        /* Loading & Header */
+        .loading-overlay {
+            background: rgba(255, 255, 255, 0.92);
+            backdrop-filter: blur(4px);
+        }
+
+        /* Header Hidden Initially */
+        #appHeader.hidden {
+            display: none;
+        }
+
+        header {
+            position: sticky;
+            top: 0;
+            z-index: 50;
+            transition: all 0.3s;
+        }
+
+        /* Custom Scrollbar for Filters */
+        .filter-scroll::-webkit-scrollbar {
+            height: 4px;
+        }
+
+        .filter-scroll::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+
+        /* Splash Screen */
+        .splash-screen {
+            position: fixed;
+            inset: 0;
+            background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%);
+            z-index: 40;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .splash-screen.hidden {
+            display: none;
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- Loading Overlay -->
+    <div id="loadingOverlay"
+        class="fixed inset-0 z-[100] flex flex-col items-center justify-center hidden loading-overlay">
+        <div
+            class="inline-block animate-spin rounded-full h-12 w-12 border-4 border-blue-600 border-t-transparent mb-4">
+        </div>
+        <p class="text-lg font-bold text-slate-700 animate-pulse" id="loadingText">データ分析エンジンを起動中...</p>
+    </div>
+
+    <!-- Initial Splash Screen (Visible on Load) -->
+    <div id="initialSplash" class="splash-screen">
+        <div class="text-center p-10 max-w-lg w-full">
+            <div class="mb-8 flex justify-center">
+                <div class="bg-white p-6 rounded-3xl shadow-xl border border-slate-100">
+                    <i data-lucide="brain-circuit" class="w-20 h-20 text-blue-600"></i>
+                </div>
+            </div>
+            <!-- Updated Title -->
+            <h1 class="text-3xl font-extrabold text-slate-800 mb-3 tracking-tight">Majin Analytics</h1>
+            <p class="text-slate-500 mb-10 font-medium">マーケティング・物流・顧客インサイトを<br>一台で完結する次世代アナリティクス</p>
+
+            <label
+                class="group relative flex items-center justify-center gap-4 w-full bg-blue-600 hover:bg-blue-700 text-white text-lg font-bold py-5 px-8 rounded-2xl cursor-pointer transition-all shadow-lg hover:shadow-blue-500/30 active:scale-[0.98] overflow-hidden">
+                <div
+                    class="absolute inset-0 bg-white/20 translate-y-full group-hover:translate-y-0 transition-transform duration-300">
+                </div>
+                <i data-lucide="upload-cloud" class="w-7 h-7 relative z-10"></i>
+                <span class="relative z-10">データ分析を開始する (CSV)</span>
+                <input type="file" id="csvFileInputSplash" class="hidden" accept=".csv">
+            </label>
+        </div>
+    </div>
+
+    <!-- Compact Header (Hidden Initially) -->
+    <header id="appHeader"
+        class="bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-sm sticky top-0 z-50 hidden">
+        <div class="max-w-[1200px] mx-auto px-4 py-2">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+
+                <!-- Left: File Operations -->
+                <div class="flex items-center gap-2">
+                    <label
+                        class="flex items-center gap-2 px-3 py-1.5 bg-blue-600 text-white rounded-md hover:bg-blue-700 text-xs font-bold cursor-pointer transition-all shadow-sm active:scale-95 whitespace-nowrap">
+                        <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+                        <span>CSV再読込</span>
+                        <input type="file" id="csvFileInputHeader" class="hidden" accept=".csv">
+                    </label>
+                    <button id="btnExportPdf"
+                        class="flex items-center gap-2 px-3 py-1.5 bg-slate-700 text-white rounded-md hover:bg-slate-600 text-xs font-bold transition-all shadow-sm active:scale-95 hidden whitespace-nowrap">
+                        <i data-lucide="file-down" class="w-3.5 h-3.5"></i>
+                        <span>PDF保存</span>
+                    </button>
+                    <!-- New JSON Export Button -->
+                    <button id="btnExportJson"
+                        class="flex items-center gap-2 px-3 py-1.5 bg-emerald-600 text-white rounded-md hover:bg-emerald-500 text-xs font-bold transition-all shadow-sm active:scale-95 hidden whitespace-nowrap">
+                        <i data-lucide="file-json" class="w-3.5 h-3.5"></i>
+                        <span>JSON保存</span>
+                    </button>
+                </div>
+
+                <!-- Right: Controls & Filters (Single Line) -->
+                <div id="controlPanel" class="flex flex-wrap items-center gap-2 flex-1 justify-end">
+
+                    <!-- Filters -->
+                    <div class="flex items-center gap-1.5 bg-slate-50 px-2 py-1 rounded-md border border-slate-200"
+                        id="filterContainer1">
+                        <i data-lucide="store" class="w-3 h-3 text-slate-400"></i>
+                        <select id="filterMP"
+                            class="bg-transparent text-xs font-semibold focus:outline-none max-w-[120px] text-slate-600">
+                            <option value="all">全マーケットプレイス</option>
+                        </select>
+                    </div>
+
+                    <div class="flex items-center gap-1.5 bg-slate-50 px-2 py-1 rounded-md border border-slate-200"
+                        id="filterContainer2">
+                        <i data-lucide="calendar" class="w-3 h-3 text-slate-400"></i>
+                        <div class="flex items-center gap-1">
+                            <input type="month" id="filterDateStart"
+                                class="bg-transparent text-[10px] font-semibold focus:outline-none w-[75px] text-slate-600">
+                            <span class="text-slate-300">-</span>
+                            <input type="month" id="filterDateEnd"
+                                class="bg-transparent text-[10px] font-semibold focus:outline-none w-[75px] text-slate-600">
+                        </div>
+                    </div>
+
+                    <!-- Layout Toggle -->
+                    <div class="flex items-center bg-slate-100 p-0.5 rounded-md border border-slate-200 ml-1">
+                        <button id="btnLayout1" class="p-1 rounded bg-white shadow-sm text-blue-600 transition-all"
+                            title="1列">
+                            <i data-lucide="layout-list" class="w-3.5 h-3.5"></i>
+                        </button>
+                        <button id="btnLayout2" class="p-1 rounded text-slate-400 hover:text-slate-600 transition-all"
+                            title="2列">
+                            <i data-lucide="layout-grid" class="w-3.5 h-3.5"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="app-container py-6">
+
+        <!-- Dashboard Content -->
+        <div id="dashboardContent" class="hidden space-y-6">
+
+            <!-- KPI Cards -->
+            <section id="kpiSection" class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-3">
+                <!-- Sales KPI -->
+                <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm relative overflow-hidden group">
+                    <div class="absolute right-0 top-0 p-3 opacity-10 group-hover:opacity-20 transition-opacity">
+                        <i data-lucide="banknote" class="w-16 h-16 text-blue-600"></i>
+                    </div>
+                    <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">売上総額</p>
+                    <h3 id="kpi-sales" class="text-xl font-extrabold text-slate-800 tracking-tight">-</h3>
+                </div>
+
+                <!-- Margin KPI -->
+                <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm relative overflow-hidden group">
+                    <div class="absolute right-0 top-0 p-3 opacity-10 group-hover:opacity-20 transition-opacity">
+                        <i data-lucide="trending-up" class="w-16 h-16 text-emerald-600"></i>
+                    </div>
+                    <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">平均オフ率</p>
+                    <h3 id="kpi-offrate" class="text-xl font-extrabold text-emerald-600 tracking-tight">-</h3>
+                </div>
+
+                <!-- Count KPI -->
+                <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm relative overflow-hidden group">
+                    <div class="absolute right-0 top-0 p-3 opacity-10 group-hover:opacity-20 transition-opacity">
+                        <i data-lucide="shopping-cart" class="w-16 h-16 text-indigo-600"></i>
+                    </div>
+                    <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">受注件数</p>
+                    <h3 id="kpi-count" class="text-xl font-extrabold text-slate-800 tracking-tight">-</h3>
+                </div>
+
+                <!-- Unit Price KPI -->
+                <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm relative overflow-hidden group">
+                    <div class="absolute right-0 top-0 p-3 opacity-10 group-hover:opacity-20 transition-opacity">
+                        <i data-lucide="tag" class="w-16 h-16 text-orange-600"></i>
+                    </div>
+                    <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">平均客単価</p>
+                    <h3 id="kpi-unitprice" class="text-xl font-extrabold text-slate-800 tracking-tight">-</h3>
+                </div>
+
+                <!-- Duration KPI -->
+                <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm relative overflow-hidden group">
+                    <div class="absolute right-0 top-0 p-3 opacity-10 group-hover:opacity-20 transition-opacity">
+                        <i data-lucide="truck" class="w-16 h-16 text-rose-600"></i>
+                    </div>
+                    <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">配送リードタイム</p>
+                    <h3 id="kpi-leadtime" class="text-xl font-extrabold text-slate-800 tracking-tight">-</h3>
+                </div>
+            </section>
+
+            <!-- Charts Grid -->
+            <section id="chartsGrid" class="dashboard-grid cols-1">
+                <!-- Charts generated by JS -->
+            </section>
+
+            <!-- Pivot Tables Section -->
+            <section id="pivotTablesSection" class="space-y-6 mt-8">
+                <!-- Pivot tables will be added here dynamically -->
+            </section>
+
+            <!-- AI Insight Section -->
+            <section id="aiSection"
+                class="bg-white rounded-xl border border-blue-100 shadow-sm overflow-hidden relative">
+                <div class="bg-blue-50/50 px-5 py-3 border-b border-blue-100 flex items-center justify-between">
+                    <div class="flex items-center gap-2">
+                        <div class="bg-blue-600 text-white p-1 rounded shadow-sm">
+                            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                        </div>
+                        <h2 class="text-sm font-bold text-blue-900">AI 戦略分析レポート (Gemini 2.5)</h2>
+                    </div>
+                    <div id="aiStatusBadge"
+                        class="flex items-center gap-2 px-2 py-0.5 bg-white rounded-full border border-blue-100 shadow-sm text-[10px] font-bold text-blue-600">
+                        <span class="relative flex h-1.5 w-1.5">
+                            <span
+                                class="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
+                            <span class="relative inline-flex rounded-full h-1.5 w-1.5 bg-blue-500"></span>
+                        </span>
+                        Thinking...
+                    </div>
+                </div>
+                <div class="p-6 min-h-[150px]">
+                    <div id="aiContent" class="prose-ai">
+                        <div class="flex flex-col items-center justify-center h-24 text-slate-400 gap-2">
+                            <i data-lucide="brain-circuit" class="w-8 h-8 opacity-20"></i>
+                            <p class="text-xs font-medium">データを分析中...</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Footer Analysis -->
+            <section class="bg-slate-800 text-slate-300 rounded-xl p-6 text-center mt-8">
+                <p class="text-xs opacity-80">
+                    Generated by Majin Analytics | Powered by Gemini 2.5 Flash
+                </p>
+            </section>
+        </div>
+    </main>
+
+    <script>
+        // --- 1. Configuration & State ---
+        const apiKey = ""; // APIキーは実行環境から提供されます
+
+        let rawData = [];
+        let filteredData = [];
+        let charts = {};
+        let currentLayout = 1;
+
+        // Chart.js Settings
+        Chart.defaults.font.family = "'Inter', 'Noto Sans JP', sans-serif";
+        Chart.defaults.color = '#64748b';
+        Chart.defaults.scale.grid.color = '#f1f5f9';
+        Chart.register(ChartDataLabels);
+        Chart.defaults.plugins.tooltip.backgroundColor = 'rgba(15, 23, 42, 0.9)';
+        Chart.defaults.plugins.datalabels.color = '#fff';
+        Chart.defaults.plugins.datalabels.display = 'auto';
+        Chart.defaults.plugins.datalabels.font = { weight: 'bold', size: 10 };
+        Chart.defaults.plugins.datalabels.formatter = (val) => {
+            if (val == null) return '';
+            return val > 1000 ? formatShortNumber(val) : val;
+        };
+
+        const COLORS = [
+            '#2563eb', '#0ea5e9', '#06b6d4', '#14b8a6', '#10b981',
+            '#84cc16', '#eab308', '#f97316', '#ef4444', '#f43f5e',
+            '#d946ef', '#8b5cf6', '#6366f1', '#4f46e5', '#3b82f6',
+            '#64748b', '#475569', '#334155', '#1e293b', '#0f172a'
+        ];
+
+        // --- 2. Utility Functions ---
+        const cleanNum = (val) => {
+            if (val === null || val === undefined) return 0;
+            const s = String(val).replace(/[^\-0-9.]/g, '');
+            const n = parseFloat(s);
+            return isNaN(n) ? 0 : n;
+        };
+
+        const formatShortNumber = (val) => {
+            if (val === null || val === undefined) return '';
+            const abs = Math.abs(val);
+            if (abs >= 100000000) return (val / 100000000).toFixed(1) + '億';
+            if (abs >= 10000) return (val / 10000).toFixed(0) + '万';
+            return val.toLocaleString();
+        };
+
+        // --- Debug Logger ---
+        const debugLog = document.createElement('div');
+        debugLog.id = 'debugConsole';
+        debugLog.className = 'fixed bottom-0 left-0 right-0 h-48 bg-slate-900 text-green-400 font-mono text-xs p-4 overflow-y-auto z-[200] opacity-95 border-t-2 border-green-600';
+        document.body.appendChild(debugLog);
+
+        function log(msg, type = 'info') {
+            console.log(msg);
+            const line = document.createElement('div');
+            line.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+            if (type === 'error') line.className = 'text-red-400 font-bold';
+            if (type === 'success') line.className = 'text-green-300 font-bold';
+            if (type === 'warn') line.className = 'text-yellow-300';
+            debugLog.appendChild(line);
+            debugLog.scrollTop = debugLog.scrollHeight;
+        }
+
+        // Toggle Debug with 'd' key
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'd' && e.ctrlKey) {
+                debugLog.classList.toggle('hidden');
+            }
+        });
+
+        // --- 3. Main Logic ---
+        window.onload = () => {
+            lucide.createIcons();
+
+            // Show debug log on load
+            log("System initialized. Waiting for CSV...", 'success');
+            log("Debug Log is ACTIVE.");
+
+            document.getElementById('csvFileInputSplash').addEventListener('change', handleFile);
+            document.getElementById('csvFileInputHeader').addEventListener('change', handleFile);
+
+            document.getElementById('btnLayout1').addEventListener('click', () => toggleLayout(1));
+            document.getElementById('btnLayout2').addEventListener('click', () => toggleLayout(2));
+            document.getElementById('btnExportPdf').addEventListener('click', exportPDF);
+            document.getElementById('btnExportJson').addEventListener('click', exportJSON);
+
+            ['filterMP', 'filterDateStart', 'filterDateEnd'].forEach(id => {
+                document.getElementById(id).addEventListener('change', applyFilters);
+            });
+        };
+
+        function toggleLayout(mode) {
+            currentLayout = mode;
+            const grid = document.getElementById('chartsGrid');
+            const btn1 = document.getElementById('btnLayout1');
+            const btn2 = document.getElementById('btnLayout2');
+
+            if (mode === 1) {
+                grid.classList.remove('cols-2');
+                grid.classList.add('cols-1');
+                btn1.classList.add('bg-white', 'shadow-sm', 'text-blue-600');
+                btn1.classList.remove('text-slate-400');
+                btn2.classList.remove('bg-white', 'shadow-sm', 'text-blue-600');
+                btn2.classList.add('text-slate-400');
+            } else {
+                grid.classList.remove('cols-1');
+                grid.classList.add('cols-2');
+                btn2.classList.add('bg-white', 'shadow-sm', 'text-blue-600');
+                btn2.classList.remove('text-slate-400');
+                btn1.classList.remove('bg-white', 'shadow-sm', 'text-blue-600');
+                btn1.classList.add('text-slate-400');
+            }
+            Object.values(charts).forEach(c => c.resize());
+        }
+
+        function handleFile(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            log(`File selected: ${file.name} (${(file.size / 1024).toFixed(1)} KB)`);
+            document.getElementById('loadingOverlay').classList.remove('hidden');
+            document.getElementById('loadingText').textContent = "データを解析中...";
+
+            // Use header: false for speed and to handle variable header positions manually
+            Papa.parse(file, {
+                header: false, // Changed from true to false for speed & robustness
+                skipEmptyLines: 'greedy',
+                encoding: 'Shift_JIS',
+                complete: (results) => {
+                    const rows = results.data;
+                    if (!rows || rows.length === 0) {
+                        log("Error: No data found in CSV", 'error');
+                        alert("データが空です");
+                        document.getElementById('loadingOverlay').classList.add('hidden');
+                        return;
+                    }
+                    log(`Raw rows loaded: ${rows.length}`, 'info');
+
+                    // 1. Detect Header Row (Best Match Strategy)
+                    // Title rows often contain "売上" (Sales), causing false positives with simple regex.
+                    // Instead, we count how many expected columns exist in each row.
+                    let headerIndex = -1;
+                    let maxScore = 0;
+
+                    const scoreKeywords = ['上代受注金額', '注文日時', '受注数', '大カテゴリ', 'プロパー', '商品名', 'マーケットプレイス', '注文', '売上', 'Date', '金額'];
+
+                    for (let i = 0; i < Math.min(rows.length, 20); i++) {
+                        const row = rows[i];
+                        if (!row) continue;
+
+                        let score = 0;
+                        const rowStr = row.join(',');
+
+                        // Simple existence check of keywords in the row string
+                        scoreKeywords.forEach(kw => {
+                            if (rowStr.indexOf(kw) !== -1) score++;
+                        });
+
+                        if (score > maxScore) {
+                            maxScore = score;
+                            headerIndex = i;
+                        }
+                    }
+
+                    if (headerIndex === -1 && maxScore === 0) {
+                        // Fallback: Check lines again with looser regex
+                        for (let i = 0; i < Math.min(rows.length, 20); i++) {
+                            if (rows[i].join(',').match(/受注|注文|売上|Sales|Date|金額/)) {
+                                headerIndex = i;
+                                break;
+                            }
+                        }
+                    }
+
+                    if (headerIndex === -1) {
+                        // Fallback: Use first row
+                        headerIndex = 0;
+                        log("Warning: Header not detected automatically. Using row 0.", 'warn');
+                    } else {
+                        log(`Header detected at row ${headerIndex + 1} (Score: ${maxScore})`, 'success');
+                        log(`Header columns: ${rows[headerIndex].join(' | ')}`);
+                    }
+
+                    // 2. Separate Header and Data
+                    const headers = rows[headerIndex];
+                    const dataRows = rows.slice(headerIndex + 1);
+
+                    // 3. Process
+                    processData(dataRows, headers);
+                },
+                error: (err) => {
+                    log(`Parse Error: ${err.message}`, 'error');
+                    console.error("CSV Parse Error", err);
+                    document.getElementById('loadingOverlay').classList.add('hidden');
+                    alert("CSVファイルの読み込みに失敗しました。エンコードUTF-8で再試行してください。");
+                }
+            });
+        }
+
+        async function processData(data, headers) {
+            log(`Starting processing for ${data.length} rows...`);
+            document.getElementById('loadingText').textContent = `${data.length}件のデータを処理中...`;
+
+            // Helper to find column INDEX
+            const findIdx = (patterns) => {
+                for (const p of patterns) {
+                    if (p instanceof RegExp) {
+                        // Use strict trim for matching
+                        const idx = headers.findIndex(h => h && String(h).trim().match(p));
+                        if (idx !== -1) return idx;
+                    } else {
+                        // Exact match (after trim)
+                        const idx = headers.findIndex(h => h && String(h).trim() === p);
+                        if (idx !== -1) return idx;
+                    }
+                }
+                return -1;
+            };
+
+            // Define Mappings (Indices) - STRICT MODE based on user feedback
+            const map = {
+                sales: headers.indexOf('上代受注金額'),
+                retail: headers.indexOf('小売価格（定価）'),
+                qty: headers.indexOf('受注数'),
+                date: headers.indexOf('注文日時'),
+
+                category: headers.indexOf('大カテゴリ'),
+                subCategory: headers.indexOf('詳細カテゴリ'),
+                brand: headers.indexOf('ブランド名'),
+                season: headers.indexOf('シーズン'),
+                product: headers.indexOf('商品名'),
+                mp: headers.indexOf('マーケットプレイス'),
+                coupon: headers.indexOf('クーポンコード'),
+                saleTypeCol: headers.indexOf('プロパー／セール'),
+
+                // Computed / Aliased
+                time: headers.indexOf('注文日時'),
+                shipDate: headers.indexOf('出荷日'),
+                shop: headers.indexOf('マーケットプレイス'),
+                code: headers.indexOf('品番'),
+                gender: headers.indexOf('性別'),
+                age: headers.indexOf('年齢'),
+                region: headers.indexOf('顧客住所'),
+                source: headers.indexOf('流入経路'),
+                status: headers.indexOf('ステータス')
+            };
+
+            // Fallbacks
+            if (map.retail === -1) map.retail = headers.indexOf('小売価格');
+            if (map.region === -1) map.region = headers.indexOf('出荷先住所');
+
+            // LOG MAPPINGS (Critical step)
+            log("--- Column Mapping Result ---");
+            Object.keys(map).forEach(k => {
+                const idx = map[k]; // Get the index for the current key
+                const status = idx !== -1 ? `OK (Index ${idx}: ${headers[idx]})` : 'MISSING';
+                const type = idx !== -1 ? 'info' : 'warn';
+                log(`${k}: ${status}`, type);
+            });
+
+            if (map.sales === -1 || map.date === -1) {
+                log("CRITICAL ERROR: 'sales' or 'date' column missing. Cannot proceed.", 'error');
+                alert("必須列（上代受注金額、注文日時）が見つかりませんでした。デバッグログを確認してください。");
+                document.getElementById('loadingOverlay').classList.add('hidden');
+                return;
+            }
+
+            await new Promise(r => setTimeout(r, 50));
+
+            const BATCH_SIZE = 10000; // Increased batch size for array processing
+            const processed = [];
+
+            for (let i = 0; i < data.length; i += BATCH_SIZE) {
+                const chunk = data.slice(i, i + BATCH_SIZE);
+
+                const chunkResult = chunk.map(row => {
+                    // Safe access helper
+                    const get = (idx) => (idx !== -1 && row[idx]) ? row[idx] : null;
+
+                    const sales = cleanNum(get(map.sales));
+                    const retailPrice = cleanNum(get(map.retail)) || sales;
+                    const quantity = cleanNum(get(map.qty));
+
+                    if (sales <= 0 && quantity <= 0) return null;
+
+                    const unitPrice = quantity > 0 ? sales / quantity : sales;
+
+                    let offRate = 0;
+                    if (retailPrice > 0) {
+                        offRate = 1 - (sales / retailPrice);
+                        if (offRate < 0) offRate = 0;
+                    }
+
+                    const dateStr = get(map.date);
+                    const orderDate = dateStr ? new Date(dateStr) : null;
+                    if (!orderDate || isNaN(orderDate.getTime())) return null;
+
+                    const weekday = ['日', '月', '火', '水', '木', '金', '土'][orderDate.getDay()];
+                    const isWeekend = (weekday === '土' || weekday === '日') ? '週末' : '平日';
+
+                    let hour = orderDate.getHours();
+                    const rawTime = get(map.time);
+                    if (rawTime) {
+                        const m = String(rawTime).match(/(\d{1,2}):/);
+                        if (m) hour = parseInt(m[1]);
+                    }
+
+                    let leadTime = null;
+                    const rawShip = get(map.shipDate);
+                    if (rawShip) {
+                        const sd = new Date(rawShip);
+                        if (!isNaN(sd.getTime())) {
+                            leadTime = Math.max(0, (sd - orderDate) / (1000 * 60 * 60 * 24));
+                        }
+                    }
+
+                    // Simple Dimensions
+                    const mp = (get(map.mp) || 'その他').trim();
+                    const shop = (get(map.shop) || 'その他').trim();
+                    const coupon = (get(map.coupon) || '').trim();
+                    const hasCoupon = coupon !== '' ? 'あり' : 'なし';
+
+                    const product = (get(map.product) || '不明').trim();
+                    const code = (get(map.code) || '不明').trim();
+                    const category = (get(map.category) || 'その他').trim();
+                    const subCategory = (get(map.subCategory) || 'その他').trim();
+                    const brand = (get(map.brand) || 'その他').trim();
+
+                    const gender = (get(map.gender) || '不明').trim();
+
+                    let age = '不明';
+                    const ageRaw = (get(map.age) || '').trim();
+                    if (ageRaw.match(/^\d+$/)) age = Math.floor(parseInt(ageRaw) / 10) * 10 + '代';
+                    else if (ageRaw !== '') age = ageRaw;
+
+                    let region = '不明';
+                    const rawRegion = (get(map.region) || '').trim();
+                    if (rawRegion) {
+                        // Extract first 3 or 4 chars if it looks like an address (Prefecture)
+                        // If it's just "Tokyo", use it. If "東京都Minato-ku...", extract 東京都.
+                        const match = rawRegion.match(/^(.{2,3}[都道府県])/);
+                        if (match) {
+                            region = match[1];
+                        } else {
+                            // Fallback: take first 3 chars
+                            region = rawRegion.substring(0, 3);
+                        }
+                    }
+
+                    const source = (get(map.source) || '不明').trim();
+                    const status = (get(map.status) || '完了').trim();
+
+                    let season = 'その他';
+                    const rawSeason = get(map.season);
+                    if (rawSeason) {
+                        season = rawSeason.trim();
+                    } else {
+                        const m = orderDate.getMonth() + 1;
+                        if (m >= 2 && m <= 7) season = 'SS';
+                        else season = 'AW';
+                    }
+
+                    // SaleType: User provided column OR calculation
+                    let saleType = 'プロパー';
+                    const rawSaleType = get(map.saleTypeCol);
+                    if (rawSaleType) {
+                        saleType = rawSaleType.trim();
+                    } else if (offRate > 0.05) {
+                        saleType = 'セール';
+                    }
+
+                    return {
+                        sales, quantity, unitPrice, retailPrice, offRate,
+                        orderDate, weekday, isWeekend, hour, leadTime,
+                        mp, shop, coupon, hasCoupon, product, code, category, subCategory, brand,
+                        gender, age, region, source, status, season, saleType
+                    };
+                }).filter(Boolean);
+
+                processed.push(...chunkResult);
+
+                await new Promise(r => setTimeout(r, 0));
+            }
+
+            rawData = processed;
+            log(`Processing complete. Valid rows: ${rawData.length}`, 'success');
+
+            initFilters();
+
+            document.getElementById('initialSplash').classList.add('hidden');
+            document.getElementById('appHeader').classList.remove('hidden');
+            document.getElementById('dashboardContent').classList.remove('hidden');
+            document.getElementById('loadingOverlay').classList.add('hidden');
+
+            applyFilters();
+        }
+
+        function initFilters() {
+            const mps = [...new Set(rawData.map(d => d.mp))].sort();
+            const sel = document.getElementById('filterMP');
+            sel.innerHTML = '<option value="all">全マーケットプレイス</option>';
+            mps.forEach(m => {
+                const opt = document.createElement('option');
+                opt.value = m;
+                opt.textContent = m;
+                sel.appendChild(opt);
+            });
+        }
+
+        function applyFilters() {
+            const mp = document.getElementById('filterMP').value;
+            const startStr = document.getElementById('filterDateStart').value;
+            const endStr = document.getElementById('filterDateEnd').value;
+
+            const start = startStr ? new Date(startStr + "-01") : null;
+            const end = endStr ? new Date(endStr + "-31") : null;
+
+            filteredData = rawData.filter(d => {
+                if (mp !== 'all' && d.mp !== mp) return false;
+                if (start && d.orderDate < start) return false;
+                if (end && d.orderDate > end) return false;
+                return true;
+            });
+
+            updateKPIs();
+            renderCharts();
+            renderPivotTables();
+            generateAIInsight();
+        }
+
+        function updateKPIs() {
+            const totalSales = filteredData.reduce((a, b) => a + b.sales, 0);
+            const count = filteredData.length;
+            const avgPrice = count ? totalSales / count : 0;
+
+            const validOffRate = filteredData.filter(d => d.offRate > 0);
+            const avgOff = validOffRate.length ? (validOffRate.reduce((a, b) => a + b.offRate, 0) / validOffRate.length) * 100 : 0;
+
+            const validLead = filteredData.filter(d => d.leadTime !== null);
+            const avgLead = validLead.length ? validLead.reduce((a, b) => a + b.leadTime, 0) / validLead.length : 0;
+
+            document.getElementById('kpi-sales').textContent = formatShortNumber(totalSales);
+            document.getElementById('kpi-count').textContent = formatShortNumber(count) + '件';
+            document.getElementById('kpi-unitprice').textContent = formatShortNumber(avgPrice) + '円';
+            document.getElementById('kpi-offrate').textContent = avgOff.toFixed(1) + '%';
+            document.getElementById('kpi-leadtime').textContent = avgLead.toFixed(1) + '日';
+        }
+
+        // --- 4. Chart Logic ---
+        function renderCharts() {
+            const container = document.getElementById('chartsGrid');
+            container.innerHTML = ''; // Clear
+            charts = {}; // Reset instances
+
+            // --- Chart Definitions (22 Charts) ---
+            const definitions = [
+                // 1. 月間・MP別売上推移
+                {
+                    title: "月間・MP別売上推移 (Karen/Yamamo)",
+                    type: "bar",
+                    stacked: true,
+                    dims: "month",
+                    pivot: "mp",
+                    metric: "sales",
+                    desc: "マーケットプレイスごとの月次成長率を可視化します。"
+                },
+                // 2. 週間・平均単価＆オフ率 (Karen)
+                {
+                    title: "週間・平均単価 & オフ率推移 (Karen)",
+                    type: "combo",
+                    dims: "week",
+                    metric1: "unitPrice",
+                    metric2: "offRate",
+                    desc: "割引率の上昇が単価下落に与える影響を確認します。"
+                },
+                // 3. 平日/週末売上 (Karen)
+                {
+                    title: "平日/週末別・売上構成比 (Karen)",
+                    type: "pie",
+                    dims: "isWeekend",
+                    metric: "sales",
+                    desc: "週末需要の偏りを把握します。"
+                },
+                // 4. クーポン利用率 (Yamamo)
+                {
+                    title: "クーポン有無・売上貢献度",
+                    type: "doughnut",
+                    dims: "hasCoupon",
+                    metric: "sales",
+                    desc: "クーポン施策による売上インパクトを測定します。"
+                },
+                // 5. TS効果測定 (Misaki)
+                {
+                    title: "日別・売上 & 注文数トレンド (Misaki)",
+                    type: "combo",
+                    dims: "day",
+                    metric1: "sales",
+                    metric2: "quantity",
+                    desc: "タイムセールなどの日次イベント効果を検証します。"
+                },
+                // 6. オフ率分布 (Misaki)
+                {
+                    title: "オフ率別・売上ボリューム (Misaki)",
+                    type: "bar",
+                    dims: "offRateRange", // Need calc
+                    metric: "sales",
+                    desc: "利益率ごとの売上構成を確認します。"
+                },
+                // 7. 品番xMP (Yamamo) - Top 10 products
+                {
+                    title: "Top10品番 × MP別 売上内訳 (Yamamo)",
+                    type: "bar",
+                    stacked: true,
+                    dims: "code",
+                    pivot: "mp",
+                    metric: "sales",
+                    limit: 10,
+                    desc: "主力品番の販売チャネル依存度を分析します。"
+                },
+                // 8. 新作オフ率 (Yamamo)
+                {
+                    title: "シーズン別・平均オフ率 (Yamamo)",
+                    type: "bar",
+                    dims: "season",
+                    metric: "offRateAvg",
+                    desc: "新作(SS/AW)の値引き状況を監視します。"
+                },
+                // 9. クーポンコード別 (Yamamo)
+                {
+                    title: "クーポンコード別・利用件数 (Yamamo)",
+                    type: "hbar",
+                    dims: "coupon",
+                    metric: "count",
+                    limit: 10,
+                    desc: "PSNLなど特定クーポンの浸透度を確認します。"
+                },
+                // 10. 曜日x時間
+                {
+                    title: "曜日 × 時間帯・売上ヒートマップ (Karen)",
+                    type: "bar", // Simulate simple bar first
+                    dims: "hour",
+                    pivot: "weekday",
+                    metric: "sales",
+                    desc: "メルマガ配信の最適時間を特定します。"
+                },
+                // 11. ショップxカテゴリ
+                {
+                    title: "ショップ別・カテゴリ売上構成 (Karen)",
+                    type: "bar",
+                    stacked: true,
+                    dims: "shop",
+                    pivot: "category",
+                    metric: "sales",
+                    desc: "各ショップの強みカテゴリを分析します。"
+                },
+                // 12. ブランドランキング
+                {
+                    title: "ブランド別売上ランキング",
+                    type: "hbar",
+                    dims: "brand",
+                    metric: "sales",
+                    limit: 10,
+                    desc: "主力ブランドのパフォーマンスを測定します。"
+                },
+                // 13. 大カテゴリ構成
+                {
+                    title: "大カテゴリ売上構成比",
+                    type: "doughnut",
+                    dims: "category",
+                    metric: "sales",
+                    desc: "商品ポートフォリオのバランスを確認します。"
+                },
+                // 14. 商品ランキング
+                {
+                    title: "売れ筋商品ランキング (Top 10)",
+                    type: "hbar",
+                    dims: "product",
+                    metric: "sales",
+                    limit: 10,
+                    desc: "ベストセラー商品を特定します。"
+                },
+                // 15. 価格帯分布
+                {
+                    title: "購入価格帯・度数分布",
+                    type: "bar",
+                    dims: "priceRange",
+                    metric: "count",
+                    desc: "顧客が許容する価格帯ボリュームを把握します。"
+                },
+                // 16. 性別年代
+                {
+                    title: "性別・年代別 購入者層",
+                    type: "bar",
+                    stacked: true,
+                    dims: "age",
+                    pivot: "gender",
+                    metric: "count",
+                    desc: "メインの顧客ターゲット層を特定します。"
+                },
+                // 17. 地域
+                {
+                    title: "都道府県別 売上ランキング",
+                    type: "hbar",
+                    dims: "region",
+                    metric: "sales",
+                    limit: 10,
+                    desc: "地域別の需要偏りを把握します。"
+                },
+                // 18. 流入
+                {
+                    title: "流入経路別 コンバージョン",
+                    type: "bar",
+                    dims: "source",
+                    metric: "count",
+                    desc: "集客チャネルの効率を確認します。"
+                },
+                // 19. リードタイム
+                {
+                    title: "配送リードタイム分布",
+                    type: "bar",
+                    dims: "leadTime",
+                    metric: "count",
+                    desc: "物流品質をモニタリングします。"
+                },
+                // 20. ステータス (Cancel)
+                {
+                    title: "注文ステータス内訳",
+                    type: "doughnut",
+                    dims: "status",
+                    metric: "count",
+                    desc: "キャンセル率による機会損失を把握します。"
+                },
+                // 21. 中カテゴリ
+                {
+                    title: "中カテゴリ別 売上ランキング",
+                    type: "hbar",
+                    dims: "subCategory",
+                    metric: "sales",
+                    limit: 10,
+                    desc: "詳細なカテゴリトレンドを確認します。"
+                },
+                // 22. プロパー/セール (Misaki)
+                {
+                    title: "プロパー/セール 売上構成比 (Misaki)",
+                    type: "pie",
+                    dims: "saleType",
+                    metric: "sales",
+                    desc: "利益率の高いプロパー販売の比率を確認します。"
+                }
+            ];
+
+            definitions.forEach((def, idx) => createChartCard(container, def, idx));
+        }
+
+        function createChartCard(container, def, idx) {
+            // Aggregation Logic
+            const aggregated = aggregateForChart(def);
+
+            // HTML Generation
+            const card = document.createElement('div');
+            card.className = 'chart-card';
+            card.innerHTML = `
+                <div class="flex justify-between items-start mb-4">
+                    <div>
+                        <h3 class="font-bold text-slate-700 text-sm">${def.title}</h3>
+                        <p class="text-xs text-slate-400 mt-1">${def.desc}</p>
+                    </div>
+                    <span class="text-[10px] font-mono text-slate-300">#${idx + 1}</span>
+                </div>
+                <div class="chart-container flex-1 min-h-0">
+                    <canvas id="chart-${idx}"></canvas>
+                </div>
+                <div class="mt-3 bg-blue-50 p-2 rounded text-[10px] text-blue-800 flex gap-2 items-start">
+                    <i data-lucide="lightbulb" class="w-3 h-3 mt-0.5 shrink-0"></i>
+                    <span class="ai-micro-insight">AI分析待機中...</span>
+                </div>
+            `;
+            container.appendChild(card);
+            lucide.createIcons();
+
+            // Chart Config
+            const ctx = document.getElementById(`chart-${idx}`).getContext('2d');
+            const cfg = {
+                type: def.type === 'hbar' ? 'bar' : (def.type === 'combo' ? 'bar' : def.type),
+                data: aggregated.data,
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    indexAxis: def.type === 'hbar' ? 'y' : 'x',
+                    plugins: {
+                        legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10 } } }
+                    },
+                    scales: (def.type === 'pie' || def.type === 'doughnut') ? {} : {
+                        x: { stacked: def.stacked },
+                        y: { stacked: def.stacked, beginAtZero: true }
+                    }
+                }
+            };
+
+            // Apply Colors
+            if (cfg.data.datasets.length === 1) {
+                cfg.data.datasets[0].backgroundColor = COLORS.slice(0, cfg.data.labels.length);
+                if (def.type === 'bar' || def.type === 'hbar') {
+                    // Single color for bars unless distributed
+                    cfg.data.datasets[0].backgroundColor = COLORS[0];
+                }
+                if (def.type === 'pie' || def.type === 'doughnut') {
+                    cfg.data.datasets[0].backgroundColor = COLORS;
+                }
+            } else {
+                cfg.data.datasets.forEach((ds, i) => {
+                    ds.backgroundColor = COLORS[i % COLORS.length];
+                    if (def.type === 'combo' && i === 1) {
+                        ds.type = 'line';
+                        ds.borderColor = '#ea580c'; // Orange for line
+                        ds.backgroundColor = '#ea580c';
+                        ds.borderWidth = 2;
+                    }
+                });
+            }
+
+            charts[`chart-${idx}`] = new Chart(ctx, cfg);
+        }
+
+        // --- Aggregation Helper ---
+        function aggregateForChart(def) {
+            // Pre-calculation for specific dimensions
+            const data = filteredData.map(d => {
+                const dt = d.orderDate;
+                return {
+                    ...d,
+                    month: dt ? `${dt.getFullYear()}-${dt.getMonth() + 1}` : '不明',
+                    day: dt ? `${dt.getMonth() + 1}/${dt.getDate()}` : '不明',
+                    week: dt ? `W${getWeekNumber(dt)}` : '不明',
+                    offRateRange: (Math.floor(d.offRate * 10) * 10) + '%台',
+                    priceRange: (Math.floor(d.sales / 5000) * 5000).toLocaleString() + '円~'
+                };
+            });
+
+            // Grouping
+            const labelsSet = new Set();
+            const pivotSet = new Set();
+            const groupings = {};
+
+            data.forEach(d => {
+                const label = d[def.dims] || 'その他';
+                labelsSet.add(label);
+
+                let pivot = 'all';
+                if (def.pivot) {
+                    pivot = d[def.pivot] || 'その他';
+                    pivotSet.add(pivot);
+                }
+
+                if (!groupings[label]) groupings[label] = {};
+                if (!groupings[label][pivot]) groupings[label][pivot] = [];
+                groupings[label][pivot].push(d);
+            });
+
+            // Sort Labels (Chronological or Value based)
+            let labels = Array.from(labelsSet);
+            // Auto sort logic can be added here
+            if (def.dims === 'month' || def.dims === 'day' || def.dims === 'week') {
+                labels.sort(); // String sort works for simplified YYYY-MM
+            }
+
+            // Limit top N for ranking charts
+            if (def.limit && def.limit < labels.length) {
+                // Calculate totals for sorting
+                const totals = labels.map(l => {
+                    const allItems = Object.values(groupings[l] || {}).flat();
+                    return { l, val: allItems.reduce((a, b) => a + (def.metric === 'count' ? 1 : b[def.metric]), 0) };
+                });
+                totals.sort((a, b) => b.val - a.val);
+                labels = totals.slice(0, def.limit).map(t => t.l);
+            }
+
+            const datasets = [];
+
+            if (def.metric1 && def.metric2) {
+                // Combo chart
+                const ds1 = { label: '売上', data: [] };
+                const ds2 = { label: '数量/率', data: [], yAxisID: 'y1' };
+                labels.forEach(l => {
+                    const items = Object.values(groupings[l] || {}).flat();
+                    ds1.data.push(items.reduce((a, b) => a + b[def.metric1], 0));
+                    if (def.metric2 === 'offRate') {
+                        ds2.data.push(items.length ? (items.reduce((a, b) => a + b.offRate, 0) / items.length * 100) : 0);
+                        ds2.label = 'オフ率(%)';
+                    } else {
+                        ds2.data.push(items.reduce((a, b) => a + b[def.metric2], 0));
+                    }
+                });
+                datasets.push(ds1, ds2);
+            } else if (def.metric === 'offRateAvg') {
+                // Avg calculation
+                const ds = { label: '平均オフ率(%)', data: [] };
+                labels.forEach(l => {
+                    const items = Object.values(groupings[l] || {}).flat();
+                    ds.data.push(items.length ? (items.reduce((a, b) => a + b.offRate, 0) / items.length * 100) : 0);
+                });
+                datasets.push(ds);
+            } else {
+                // Standard Sum/Count
+                const pivots = Array.from(pivotSet);
+                pivots.forEach(p => {
+                    const ds = { label: p === 'all' ? def.title : p, data: [] };
+                    labels.forEach(l => {
+                        const items = groupings[l] ? (groupings[l][p] || []) : [];
+                        if (def.metric === 'count') ds.data.push(items.length);
+                        else ds.data.push(items.reduce((a, b) => a + b[def.metric], 0));
+                    });
+                    datasets.push(ds);
+                });
+            }
+
+            return { data: { labels, datasets } };
+        }
+
+        function getWeekNumber(d) {
+            const onejan = new Date(d.getFullYear(), 0, 1);
+            return Math.ceil((((d - onejan) / 86400000) + onejan.getDay() + 1) / 7);
+        }
+
+        // --- 7. Pivot Table Functions ---
+        function renderPivotTables() {
+            const container = document.getElementById('pivotTablesSection');
+            container.innerHTML = '';
+
+            // ピボットテーブル1: サイト別 × 月別 売上
+            createPivotTable(container, {
+                title: '●サイト別 × 月別 売上集計',
+                rowField: 'month',
+                colField: 'mp',
+                valueField: 'sales',
+                showYoY: true,
+                showComposition: true
+            });
+
+            // ピボットテーブル2: クーポン経由受注
+            createPivotTable(container, {
+                title: '▼クーポン経由受注',
+                rowField: 'month',
+                colField: 'hasCoupon',
+                valueField: 'sales',
+                showYoY: false,
+                showComposition: true
+            });
+        }
+
+        function createPivotTable(container, config) {
+            const { title, rowField, colField, valueField, showYoY, showComposition } = config;
+
+            // データ準備
+            const data = filteredData.map(d => {
+                const dt = d.orderDate;
+                return {
+                    ...d,
+                    month: dt ? `${dt.getFullYear()}${String(dt.getMonth() + 1).padStart(2, '0')}` : '不明'
+                };
+            });
+
+            // 行・列のユニーク値取得
+            const rows = [...new Set(data.map(d => d[rowField]))].sort();
+            const cols = [...new Set(data.map(d => d[colField]))].sort();
+
+            // 集計
+            const pivotData = {};
+            rows.forEach(row => {
+                pivotData[row] = {};
+                cols.forEach(col => {
+                    const items = data.filter(d => d[rowField] === row && d[colField] === col);
+                    pivotData[row][col] = items.reduce((sum, item) => sum + (item[valueField] || 0), 0);
+                });
+            });
+
+            // 前年データ取得（月別比較用）
+            const prevYearData = {};
+            if (showYoY) {
+                rows.forEach(row => {
+                    const year = parseInt(row.substring(0, 4));
+                    const month = row.substring(4);
+                    const prevYear = `${year - 1}${month}`;
+                    if (pivotData[prevYear]) {
+                        prevYearData[row] = {};
+                        cols.forEach(col => {
+                            prevYearData[row][col] = pivotData[prevYear][col] || 0;
+                        });
+                    }
+                });
+            }
+
+            // HTML生成
+            const tableCard = document.createElement('div');
+            tableCard.className = 'bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden';
+            tableCard.innerHTML = `
+                <div class="bg-pink-50 px-5 py-3 border-b border-pink-200">
+                    <h3 class="text-sm font-bold text-slate-800">${title}</h3>
+                </div>
+                <div class="p-4 overflow-x-auto">
+                    <table class="w-full text-xs border-collapse" id="pivot-${Date.now()}">
+                        <thead>
+                            <tr class="bg-blue-50">
+                                <th class="border border-slate-300 px-3 py-2 text-left font-bold text-slate-700">行ラベル</th>
+                                ${cols.map(col => `<th class="border border-slate-300 px-3 py-2 text-center font-bold text-slate-700">${col}</th>`).join('')}
+                                <th class="border border-slate-300 px-3 py-2 text-center font-bold text-slate-700 bg-blue-100">総計</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${rows.map(row => {
+                                const rowTotal = cols.reduce((sum, col) => sum + (pivotData[row][col] || 0), 0);
+                                return `
+                                    <tr>
+                                        <td class="border border-slate-300 px-3 py-2 font-semibold bg-blue-50">${row}</td>
+                                        ${cols.map(col => {
+                                            const val = pivotData[row][col] || 0;
+                                            return `<td class="border border-slate-300 px-3 py-2 text-right">${val.toLocaleString()}</td>`;
+                                        }).join('')}
+                                        <td class="border border-slate-300 px-3 py-2 text-right font-bold bg-blue-50">${rowTotal.toLocaleString()}</td>
+                                    </tr>
+                                `;
+                            }).join('')}
+                            ${showYoY ? `
+                                <tr class="bg-yellow-50">
+                                    <td class="border border-slate-300 px-3 py-2 font-bold text-yellow-800">昨対比</td>
+                                    ${cols.map(col => {
+                                        const colTotal = rows.reduce((sum, row) => sum + (pivotData[row][col] || 0), 0);
+                                        const prevColTotal = rows.reduce((sum, row) => {
+                                            if (prevYearData[row] && prevYearData[row][col]) {
+                                                return sum + prevYearData[row][col];
+                                            }
+                                            return sum;
+                                        }, 0);
+                                        if (prevColTotal === 0) return '<td class="border border-slate-300 px-3 py-2 text-right text-red-500">-</td>';
+                                        const ratio = Math.round((colTotal / prevColTotal) * 100);
+                                        return `<td class="border border-slate-300 px-3 py-2 text-right font-bold">${ratio}%</td>`;
+                                    }).join('')}
+                                    <td class="border border-slate-300 px-3 py-2 text-right font-bold">-</td>
+                                </tr>
+                            ` : ''}
+                            ${showComposition ? `
+                                <tr class="bg-yellow-50">
+                                    <td class="border border-slate-300 px-3 py-2 font-bold text-yellow-800">昨年構成比</td>
+                                    ${cols.map(col => {
+                                        const allPrevTotal = cols.reduce((sum, c) => 
+                                            sum + rows.reduce((s, r) => {
+                                                if (prevYearData[r] && prevYearData[r][c]) return s + prevYearData[r][c];
+                                                return s;
+                                            }, 0), 0);
+                                        const prevColTotal = rows.reduce((sum, row) => {
+                                            if (prevYearData[row] && prevYearData[row][col]) {
+                                                return sum + prevYearData[row][col];
+                                            }
+                                            return sum;
+                                        }, 0);
+                                        const ratio = allPrevTotal > 0 ? Math.round((prevColTotal / allPrevTotal) * 100) : 0;
+                                        return `<td class="border border-slate-300 px-3 py-2 text-right font-bold">${ratio}%</td>`;
+                                    }).join('')}
+                                    <td class="border border-slate-300 px-3 py-2 text-right font-bold">100%</td>
+                                </tr>
+                                <tr class="bg-yellow-50">
+                                    <td class="border border-slate-300 px-3 py-2 font-bold text-yellow-800">当年構成比</td>
+                                    ${cols.map(col => {
+                                        const allTotal = rows.reduce((sum, r) => 
+                                            sum + cols.reduce((s, c) => s + (pivotData[r][c] || 0), 0), 0);
+                                        const colTotal = rows.reduce((sum, row) => sum + (pivotData[row][col] || 0), 0);
+                                        const ratio = allTotal > 0 ? Math.round((colTotal / allTotal) * 100) : 0;
+                                        return `<td class="border border-slate-300 px-3 py-2 text-right font-bold">${ratio}%</td>`;
+                                    }).join('')}
+                                    <td class="border border-slate-300 px-3 py-2 text-right font-bold">100%</td>
+                                </tr>
+                            ` : ''}
+                        </tbody>
+                    </table>
+                </div>
+            `;
+            container.appendChild(tableCard);
+        }
+
+        // --- 5. AI Insight (Gemini) ---
+        async function generateAIInsight() {
+            if (!apiKey) {
+                document.getElementById('aiContent').innerHTML = `<p class="text-red-500 font-bold">APIキーが設定されていません。コード内の apiKey 変数にキーを設定してください。</p>`;
+                return;
+            }
+
+            // Summarize data for AI (Token limit optimization)
+            const summary = {
+                totalSales: document.getElementById('kpi-sales').textContent,
+                margin: document.getElementById('kpi-offrate').textContent,
+                count: document.getElementById('kpi-count').textContent,
+                trends: charts['chart-0'] ? charts['chart-0'].data.datasets[0].data.slice(0, 5) : [], // Just sample
+                topBrands: charts['chart-11'] ? charts['chart-11'].data.labels.slice(0, 5) : []
+            };
+
+            const prompt = `
+                あなたはプロのデータアナリストです。以下の小売売上データを分析し、傾向レポートを作成してください。
+                
+                ## データ概要
+                売上: ${summary.totalSales}, 受注数: ${summary.count}, 平均オフ率: ${summary.margin}
+                
+                ## 指示
+                1. データの傾向分析（7割）: 売上トレンド、好調ブランド、課題点について
+                2. 戦略インサイト（3割）: 今後のアクション提案（Karen, Misaki, Yamamoの観点を含めて）
+                
+                Markdown形式で出力してください。
+            `;
+
+            try {
+                const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
+                });
+
+                const data = await response.json();
+                if (data.candidates && data.candidates.length > 0) {
+                    const md = data.candidates[0].content.parts[0].text;
+                    const html = marked.parse(md);
+                    document.getElementById('aiContent').innerHTML = html;
+                    document.getElementById('aiStatusBadge').innerHTML = `<span class="text-emerald-600">● 分析完了</span>`;
+                }
+            } catch (e) {
+                console.error(e);
+                document.getElementById('aiContent').innerHTML = `<p class="text-red-500">AI分析中にエラーが発生しました。</p>`;
+            }
+        }
+
+        // --- 6. Export ---
+        async function exportPDF() {
+            const btn = document.getElementById('btnExportPdf');
+            btn.innerHTML = '出力中...';
+
+            const doc = new jspdf.jsPDF('p', 'mm', 'a4');
+            const elements = [
+                document.getElementById('kpiSection'),
+                document.getElementById('chartsGrid'),
+                document.getElementById('aiSection')
+            ];
+
+            // Simplified: Capture full body (better for layout)
+            // Ideally, iterate and split. For this demo, capture full main container.
+            const canvas = await html2canvas(document.querySelector('.app-container'), { scale: 2 });
+            const imgData = canvas.toDataURL('image/jpeg', 0.8);
+            const imgProps = doc.getImageProperties(imgData);
+            const pdfWidth = doc.internal.pageSize.getWidth();
+            const pdfHeight = (imgProps.height * pdfWidth) / imgProps.width;
+
+            doc.addImage(imgData, 'JPEG', 0, 0, pdfWidth, pdfHeight);
+            doc.save('MajinAnalytics_Report.pdf');
+
+            btn.innerHTML = `<i data-lucide="file-down" class="w-3.5 h-3.5"></i><span>PDF保存</span>`;
+            lucide.createIcons();
+        }
+
+        function exportJSON() {
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(filteredData));
+            const downloadAnchorNode = document.createElement('a');
+            downloadAnchorNode.setAttribute("href", dataStr);
+            downloadAnchorNode.setAttribute("download", "majin_data_export.json");
+            document.body.appendChild(downloadAnchorNode);
+            downloadAnchorNode.click();
+            downloadAnchorNode.remove();
+        }
+
+    </script>
+</body>
+
+</html>
